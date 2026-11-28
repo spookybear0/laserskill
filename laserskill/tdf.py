@@ -16,6 +16,8 @@ from django.utils import timezone
 import logging
 import asyncio
 from concurrent.futures import ProcessPoolExecutor
+from django.tasks import task
+from django_scheduled_tasks import periodic_task
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +57,7 @@ async def download_legacy_tdf():
     """
     
     # https://laserforce.spoo.uk/api/game/<type>/<id>
+    # TODO: update old site and make an api path that gives games past a date
 
     break_amount = 5 # how many 404s in a row to break the loop, since there are gaps in the ids
     current_breaks = 0
@@ -63,22 +66,33 @@ async def download_legacy_tdf():
         while True:
             async with aiohttp.ClientSession() as session:
                 async with session.get(f"https://laserforce.spoo.uk/api/game/{game_type}/{i}/tdf") as resp:
-                    if resp.status == 404 or "404 - Not Found" in (await resp.text()):
+                    if resp.status == 404 or "404 - Not Found" in (await resp.text(encoding="utf-16")):
                         current_breaks += 1
                         if current_breaks >= break_amount:
                             break
                         else:
                             i += 1
                             continue
-                    
-                    data = await resp.json()
+
+                    filename = resp.content_disposition.filename
+
+                    # convert to correct filename
+
+                    site, date, *_ = filename.split()
 
                     # save tdf to disk
-                    tdf_name = f"sm5_{data['id']}.tdf"
+                    tdf_name = f"{site}-{date}.tdf"
                     tdf_path = Path(f"tdfs/{tdf_name}")
 
+                    # check if we already have this tdf, if so, skip it
+                    if tdf_path.exists():
+                        logger.info(f"Already have {tdf_name}, skipping")
+                        i += 1
+                        continue
+
+                    data = await resp.text(encoding="utf-16")
                     with open(tdf_path, "w", encoding="utf-16") as f:
-                        f.write(data["tdf"])
+                        f.write(data)
 
                     # process tdf
             i += 1
@@ -90,7 +104,7 @@ async def download_tdfs(start_date: Optional[str] = None, game_type: Optional[st
             "start_date": "1970-01-01"
         }
         if start_date:
-            payload["end_date"] = start_date
+            payload["start_date"] = start_date
         if site_id:
             payload["center"] = site_id
         if game_type:
@@ -132,10 +146,18 @@ async def mass_parse_tdfs(skip_rankings: bool = False, dont_skip: bool = False):
     files = list(tdf_dir.glob("*.tdf"))
 
     def key_func(x):
-        date = x.stem.split("-")[-1].replace(".tdf", "") # get the last part of the filename, which is the date
-        # convert to a datetime which is comparable
+        date = x.stem.split("-")[2] # get the last part of the filename, which is the date
+        # remove everything past the last digit
+        date = "".join(filter(str.isdigit, date))
+        
+        if date == "5": # found space marines "5"
+            date = x.stem.split("-")[1].split(" ")[1]
+            date = "".join(filter(str.isdigit, date))
 
+        # convert to a datetime which is comparable
         return datetime.strptime(date, "%Y%m%d%H%M%S")
+
+            
 
     files.sort(key=key_func) # sort by date in filename
 
@@ -145,7 +167,7 @@ async def mass_parse_tdfs(skip_rankings: bool = False, dont_skip: bool = False):
     if not dont_skip:
         most_recent_game = await Game.objects.order_by("-start_time").afirst()
 
-        recent_game_start = most_recent_game.start_time.replace(tzinfo=None) - timedelta(days=8) if most_recent_game else None
+        recent_game_start = most_recent_game.start_time.replace(tzinfo=None) - timedelta(days=90) if most_recent_game else None
 
         if most_recent_game:
             files = [f for f in files if key_func(f) > recent_game_start]
@@ -165,9 +187,41 @@ async def mass_parse_tdfs(skip_rankings: bool = False, dont_skip: bool = False):
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
                 logger.info("All tasks cancelled.")
+            except Exception as e:
+                print(e)
+                exit()
     else:
         for tdf_file in files:
             await sync_to_async(parse_tdf)(tdf_file, skip_rankings)
+
+@periodic_task(interval=timedelta(hours=2))
+@task
+def import_tdfs_task():
+    # download tdfs from lfstats and laserforce_ranking
+    # TODO: switch auto upload to laserskill.net
+
+    # get games a month old or newer than our most recent game in the database, whichever is newer
+
+    recent_game = Game.objects.order_by("-start_time").first()
+
+    if recent_game:
+        start_date = (recent_game.start_time - timedelta(days=30)).strftime("%Y-%m-%d")
+    else:
+        start_date = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
+
+    # download tdfs from lfstats.com
+
+    # TODO: laserball
+    async_to_sync(download_tdfs)(start_date, "sm5")
+
+    # download tdfs from laserforce_ranking
+
+    #async_to_sync(download_legacy_tdf)()
+
+    # parse tdfs / update ratings
+
+    async_to_sync(mass_parse_tdfs)()
+
 
 # tdf parsing
 

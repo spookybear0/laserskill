@@ -79,7 +79,9 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django_htmx",
-    "laserskill.apps.LaserSkillConfig"
+    "django_tasks_db",
+    "django_scheduled_tasks",
+    "laserskill.apps.LaserSkillConfig",
 ]
 
 MIDDLEWARE = [
@@ -92,6 +94,13 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
 ]
+
+TASKS = {
+    "default": {
+        "BACKEND": "django_tasks_db.DatabaseBackend",
+        "QUEUES": ["default"],
+    }
+}
 
 ROOT_URLCONF = "laserskill.urls"
 

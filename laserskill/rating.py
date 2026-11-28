@@ -1,7 +1,7 @@
 import math
-from typing import List, Tuple, Union, Optional, TYPE_CHECKING
+from typing import List, Union, Optional, TYPE_CHECKING
 from copy import deepcopy
-from .models.types import EntityType, IntRole, GameType
+from .models.types import EntityType, IntRole
 if TYPE_CHECKING:
     from .models import Game
     from .models.sm5 import SM5Game
@@ -9,11 +9,9 @@ if TYPE_CHECKING:
 from openskill.models import BradleyTerryFull, BradleyTerryFullRating
 from openskill.models.weng_lin.common import phi_major
 import logging
-from asgiref.sync import sync_to_async
 from django.core.cache import cache
 from django.tasks import task
-import concurrent.futures
-from django.utils import timezone
+from django_scheduled_tasks import periodic_task
 from datetime import timedelta
 
 logger = logging.getLogger(__name__)
@@ -643,17 +641,12 @@ def recalculate_rankings(start_game_id: Optional[int] = None):
     #for game in LaserballGame.objects.filter(ranked=True).order_by("start_time").all():
     #    update_laserball_rankings(game)
 
-predictive_accuracy_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-
-
+@periodic_task(interval=timedelta(hours=2))
+@task
 def calculate_predictive_accuracy() -> float:
     """
     Get the predictive accuracy of the current ratings
     """
-    predictive_accuracy = cache.get("predictive_accuracy")
-
-    if predictive_accuracy is not None:
-        return predictive_accuracy
 
     from .models import SM5Game, Game, Player
 
@@ -722,17 +715,5 @@ def calculate_predictive_accuracy() -> float:
     logger.info(f"Predictive accuracy: {accuracy:.2%} ({correct_predictions}/{total_games})")
 
     cache.set("predictive_accuracy", accuracy, timeout=None)
-    cache.set("predictive_accuracy_last_run", timezone.now(), timeout=None)
 
     return accuracy
-
-def calculate_predictive_accuracy_task() -> float:
-    accuracy = cache.get("predictive_accuracy")
-    last_run = cache.get("predictive_accuracy_last_run")
-    
-    now = timezone.now()
-    if not last_run or (now - last_run) > timedelta(hours=24):
-        cache.set("predictive_accuracy_last_run", now, timeout=None)
-        predictive_accuracy_executor.submit(calculate_predictive_accuracy)
-    
-    return accuracy if accuracy is not None else 0.0

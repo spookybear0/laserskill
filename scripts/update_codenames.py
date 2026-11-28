@@ -22,7 +22,7 @@ def update_codenames_command():
             if entity.name in player.previous_codenames:
                 player.previous_codenames.remove(entity.name)
             player.save()
-            click.echo(f"Updated codename for player {player.id} to {player.codename}")
+            click.echo(f"Updated codename for player {player.entity_id} to {player.codename}")
 
 
 if __name__ == "__main__":

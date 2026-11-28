@@ -1,6 +1,6 @@
 from typing import List, Optional, Tuple, TYPE_CHECKING, Dict
-from laserskill.rating import model, GameType, IntRole
-from laserskill.models import RoleLock
+from laserskill.rating import model
+from laserskill.models import RoleLock, GameType, IntRole
 import itertools
 import math
 import random
