@@ -25,7 +25,6 @@
 
     {% block og_image %}
     {% endblock %}
-    <!-- Twitter / Discord-compatible large preview -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{% block twitter_title %}LaserSkill{% endblock %}">
     <meta
@@ -69,7 +68,7 @@
 
             <div class="container mx-auto p-8 flex-1 min-h-0 w-full flex flex-col sm:overflow-auto">
                 <div class="flex justify-center">
-                    {% for banner in banners %}
+                    {% for banner in get_banners() %}
                         {% if banner.is_visible %}
                         <div class="mt-5 mb-10 rounded-xl p-4 w-full text-center w-full shadow-lg" style="background-color: {{ banner.color }}; color: {{ banner.text_color }};">
                             {{ banner.content|safe }}

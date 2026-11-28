@@ -38,7 +38,7 @@ def environment(**options):
             "Sum": Sum,
             "Avg": Avg,
             "sync_to_async": sync_to_async,
-            "banners": Banner.objects.order_by("-created_at").all()
+            "get_banners": lambda: Banner.objects.order_by("-created_at").all()
         }
     )
 
