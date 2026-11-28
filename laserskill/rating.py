@@ -22,14 +22,14 @@ LASERBALL_RANK_VERSION = 1
 
 
 # CONSTANTS
-# preliminarily optimized parameters using data before 11/13/2026
+# optimized parameters using data on and before 11/23/2026
 
 MU = 25
 SIGMA = 25 / 3
-BETA = 17.886606441316395 # default: 25/6
+BETA = 11.532361760474393 # default: 25/6
 KAPPA = 0.0001
-TAU = 0.0100881672465793 # default: 25/300
-FEED = 0.8
+TAU = 0.013747888075365032 # default: 25/300
+FEED = 0.8 # has not been optimized yet
 # How much of an average body's value is handed straight back to the enemy by
 # being farmable. 0 = stock openskill behaviour (an extra body is worth its
 # full rating just for existing); 1 = an average body is net-zero and a
@@ -55,18 +55,18 @@ FEED = 0.8
 # the multipliers for mu and sigma are both 1
 
 
-SM5_HIT_WEIGHT_MU = 0.07004238254666625 # skill weight for hits in sm5
-SM5_HIT_WEIGHT_SIGMA = 1.66034550691544  # uncertainty weight for hits in sm5
+SM5_HIT_WEIGHT_MU = 0.15033591448450598 # skill weight for hits in sm5
+SM5_HIT_WEIGHT_SIGMA = SM5_HIT_WEIGHT_MU * 0.352661184973038 # uncertainty weight for hits in sm5
 
-SM5_HIT_MEDIC_WEIGHT_MU = 0.3402655937736689  # skill weight for medic hits in sm5
-SM5_HIT_MEDIC_WEIGHT_SIGMA = 0.28275768226203557  # uncertainty weight for medic hits in sm5
+SM5_HIT_MEDIC_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 0.5587230020278293  # skill weight for medic hits in sm5
+SM5_HIT_MEDIC_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 1.9492451046292225  # uncertainty weight for medic hits in sm5
 
 
-SM5_MISSILE_WEIGHT_MU = 0.2665425870939424  # skill weight for missile hits in sm5
-SM5_MISSILE_WEIGHT_SIGMA = 0.6207413599244472  # uncertainty weight for missile hits in sm5
+SM5_MISSILE_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 1.8461720042896694  # skill weight for missile hits in sm5
+SM5_MISSILE_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 0.644356103478984  # uncertainty weight for missile hits in sm5
 
-SM5_MISSILE_MEDIC_WEIGHT_MU = 0.1756921643092035  # skill weight for medic missiles in sm5
-SM5_MISSILE_MEDIC_WEIGHT_SIGMA = 0.2636323150963198  # uncertainty weight for medic missiles in sm5
+SM5_MISSILE_MEDIC_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 1.8461720042896694 * 0.5587230020278293  # skill weight for medic missiles in sm5
+SM5_MISSILE_MEDIC_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 0.644356103478984 * 1.9492451046292225  # uncertainty weight for medic missiles in sm5
 
 # sm5 role specific multipliers (multiply the above weights by these for role specific ratings)
 
@@ -223,6 +223,7 @@ BLANK_ENTITY_RATING = {
 class FakeDefaultPlayer:
     def __init__(self, site_id: int):
         self.ratings = {"global": deepcopy(BLANK_RATING_PER_SITE), site_id: deepcopy(BLANK_RATING_PER_SITE)}
+        self.entity_id = None
 
     def save(self):
         pass
@@ -262,6 +263,14 @@ def update_sm5_rankings(game: "SM5Game") -> bool:
     players_by_id = {
         p.entity_id: p for p in Player.objects.filter(entity_id__in=all_entity_ids)
     }
+
+    def get_tracks(ratings_dict: dict, role_name: str) -> dict:
+        return {
+            "global": ratings_dict["global"]["sm5"],
+            "global_role": ratings_dict["global"][role_name],
+            "site": ratings_dict[game.site_id]["sm5"],
+            "site_role": ratings_dict[game.site_id][role_name],
+        }
     
     logger.info(f"Updating SM5 rankings for game {game.tdf_name} (ID: {game.id})")
     
@@ -282,186 +291,104 @@ def update_sm5_rankings(game: "SM5Game") -> bool:
     # record previous rating and for each entity end object
     for entity_end in entity_ends:
         player = players_by_id.get(entity_end.entity.entity_id)
-
-        if player:
-            ratings = player.ratings
-        else:
-            ratings = {"global": deepcopy(BLANK_RATING_PER_SITE), game.site_id: deepcopy(BLANK_RATING_PER_SITE)}
-
-        # ensure that this player has a rating for this site, if not, create a new one
-
-        role_name = introle_to_name(entity_end.entity.role)
-
+        ratings = (
+            player.ratings
+            if player
+            else {
+                "global": deepcopy(BLANK_RATING_PER_SITE),
+                game.site_id: deepcopy(BLANK_RATING_PER_SITE),
+            }
+        )
+        tracks = get_tracks(ratings, introle_to_name(entity_end.entity.role))
         entity_end.ratings = {
             "previous": {
-                "global": {
-                    "mu": ratings["global"]["sm5"]["mu"],
-                    "sigma": ratings["global"]["sm5"]["sigma"]
-                },
-                "global_role": {
-                    "mu": ratings["global"][role_name]["mu"],
-                    "sigma": ratings["global"][role_name]["sigma"]
-                },
-                "site": {
-                    "mu": ratings[game.site_id]["sm5"]["mu"],
-                    "sigma": ratings[game.site_id]["sm5"]["sigma"]
-                },
-                "site_role": {
-                    "mu": ratings[game.site_id][role_name]["mu"],
-                    "sigma": ratings[game.site_id][role_name]["sigma"]
-                }
+                k: {"mu": v["mu"], "sigma": v["sigma"]} for k, v in tracks.items()
             }
         }
 
-        entity_end.save()
+    teams = game.get_teams()
+    team1, team2 = [], []
+    for es in entity_starts:
+        player = players_by_id.get(es.entity_id) or FakeDefaultPlayer(game.site_id)
+        if es.team.color_name == teams[0].color_name:
+            team1.append((player, es))
+        else:
+            team2.append((player, es))
+
+    team1_ids = {es.entity_id for _, es in team1}
+    medic_debt = {
+        "team1": {"global": 0.0, "global_role": 0.0, "site": 0.0, "site_role": 0.0},
+        "team2": {"global": 0.0, "global_role": 0.0, "site": 0.0, "site_role": 0.0},
+    }
+
+    STANDARD_EVENTS = {EventType.DAMAGED_OPPONENT, EventType.DOWNED_OPPONENT}
+    MISSILE_EVENTS = {EventType.MISSILE_DAMAGE_OPPONENT, EventType.MISSILE_DOWN_OPPONENT}
 
     # go through all events for each game
     
     def process_event(event: Event):
-        if event.type in [EventType.DAMAGED_OPPONENT, EventType.DOWNED_OPPONENT]:
-            hit_mu = SM5_HIT_WEIGHT_MU
-            hit_sigma = SM5_HIT_WEIGHT_SIGMA
-            medic_hit_mu = SM5_HIT_MEDIC_WEIGHT_MU
-            medic_hit_sigma = SM5_HIT_MEDIC_WEIGHT_SIGMA
-        elif event.type in [EventType.MISSILE_DAMAGE_OPPONENT, EventType.MISSILE_DOWN_OPPONENT]:
-            hit_mu = SM5_MISSILE_WEIGHT_MU
-            hit_sigma = SM5_MISSILE_WEIGHT_SIGMA
-            medic_hit_mu = SM5_MISSILE_MEDIC_WEIGHT_MU
-            medic_hit_sigma = SM5_MISSILE_MEDIC_WEIGHT_SIGMA
+        if event.type in STANDARD_EVENTS:
+            hit_mu, hit_sigma = SM5_HIT_WEIGHT_MU, SM5_HIT_WEIGHT_SIGMA
+            medic_mu, medic_sigma = SM5_HIT_MEDIC_WEIGHT_MU, SM5_HIT_MEDIC_WEIGHT_SIGMA
+        elif event.type in MISSILE_EVENTS:
+            hit_mu, hit_sigma = SM5_MISSILE_WEIGHT_MU, SM5_MISSILE_WEIGHT_SIGMA
+            medic_mu, medic_sigma = SM5_MISSILE_MEDIC_WEIGHT_MU, SM5_MISSILE_MEDIC_WEIGHT_SIGMA
         else:
             return
 
-        shooter = starts_by_id.get(event.entity1)
-        target = starts_by_id.get(event.entity2)
-
-        if not shooter or not target:
-            # someone is not logged in, we could assume the default rating
-            # but we don't want to unfairly affect the ratings of logged in players
-            # skip this event if the shooter is not logged in
+        shooter_es = starts_by_id.get(event.entity1)
+        target_es = starts_by_id.get(event.entity2)
+        if not shooter_es or not target_es:
             return
 
-        shooter_player = players_by_id.get(shooter.entity_id)
-        target_player = players_by_id.get(target.entity_id)
+        shooter_player = players_by_id.get(shooter_es.entity_id)
+        target_player = players_by_id.get(target_es.entity_id)
         if not shooter_player or not target_player:
             return
 
-        shooter_rating = shooter_player.ratings
-        target_rating = target_player.ratings
+        s_tracks = get_tracks(shooter_player.ratings, introle_to_name(shooter_es.role))
+        t_tracks = get_tracks(target_player.ratings, introle_to_name(target_es.role))
 
-        shooter_role = introle_to_name(shooter.role)
-        target_role = introle_to_name(target.role)
+        is_target_medic = IntRole(target_es.role) == IntRole.MEDIC
+        s_base_mu = medic_mu if is_target_medic else hit_mu
+        s_base_sigma = medic_sigma if is_target_medic else hit_sigma
 
-        # global
+        s_role_mu, s_role_sigma = SM5_ROLE_WEIGHT_MULTIPLIERS.get(shooter_es.role, (1, 1))
+        t_role_mu, t_role_sigma = SM5_ROLE_WEIGHT_MULTIPLIERS.get(target_es.role, (1, 1))
 
-        global_out = model.rate(
-            [
-                [Rating(shooter_rating["global"]["sm5"]["mu"], shooter_rating["global"]["sm5"]["sigma"])],
-                [Rating(target_rating["global"]["sm5"]["mu"], target_rating["global"]["sm5"]["sigma"])]
-            ],
-            ranks=[0, 1]
-        )
+        team_key = "team1" if target_es.entity_id in team1_ids else "team2"
 
-        # role specific global
+        for track_name in ("global", "global_role", "site", "site_role"):
+            s_dict = s_tracks[track_name]
+            t_dict = t_tracks[track_name]
 
-        global_role_out = model.rate(
-            [
-                [Rating(shooter_rating["global"][shooter_role]["mu"], shooter_rating["global"][shooter_role]["sigma"])],
-                [Rating(target_rating["global"][target_role]["mu"], target_rating["global"][target_role]["sigma"])]
-            ],
-            ranks=[0, 1]
-        )
+            out = model.rate(
+                [
+                    [Rating(s_dict["mu"], s_dict["sigma"])],
+                    [Rating(t_dict["mu"], t_dict["sigma"])],
+                ],
+                ranks=[0, 1],
+                tau=0,
+                limit_sigma=True,
+            )
 
-        # site specific
+            is_role_track = track_name.endswith("_role")
+            s_w_mu = s_base_mu * (s_role_mu if is_role_track else 1.0)
+            s_w_sigma = s_base_sigma * (s_role_sigma if is_role_track else 1.0)
+            t_w_mu = hit_mu * (t_role_mu if is_role_track else 1.0)
+            t_w_sigma = hit_sigma * (t_role_sigma if is_role_track else 1.0)
 
-        site_out = model.rate(
-            [
-                [Rating(shooter_rating[game.site_id]["sm5"]["mu"], shooter_rating[game.site_id]["sm5"]["sigma"])],
-                [Rating(target_rating[game.site_id]["sm5"]["mu"], target_rating[game.site_id]["sm5"]["sigma"])]
-            ],
-            ranks=[0, 1]
-        )
+            s_delta_mu = (out[0][0].mu - s_dict["mu"]) * s_w_mu
+            t_delta_mu = (out[1][0].mu - t_dict["mu"]) * t_w_mu
 
-        # site specific role
+            s_dict["mu"] += s_delta_mu
+            s_dict["sigma"] += (out[0][0].sigma - s_dict["sigma"]) * s_w_sigma
 
-        site_role_out = model.rate(
-            [
-                [Rating(shooter_rating[game.site_id][shooter_role]["mu"], shooter_rating[game.site_id][shooter_role]["sigma"])],
-                [Rating(target_rating[game.site_id][target_role]["mu"], target_rating[game.site_id][target_role]["sigma"])]
-            ],
-            ranks=[0, 1]
-        )
+            t_dict["mu"] += t_delta_mu
+            t_dict["sigma"] += (out[1][0].sigma - t_dict["sigma"]) * t_w_sigma
 
-        # update shooter ratings
-
-        # weights
-
-        weight_mu = hit_mu
-        weight_sigma = hit_sigma
-        # medic hits are important, so give them more weight
-        if IntRole(target.role) == IntRole.MEDIC:
-            weight_mu = medic_hit_mu
-            weight_sigma = medic_hit_sigma
-
-        role_weight = SM5_ROLE_WEIGHT_MULTIPLIERS.get(shooter.role, (1, 1))
-        role_weight_mu = role_weight[0]
-        role_weight_sigma = role_weight[1]
-
-        shooter_rating["global"]["sm5"].update({
-            "mu": (global_out[0][0].mu - shooter_rating["global"]["sm5"]["mu"]) * weight_mu + shooter_rating["global"]["sm5"]["mu"],
-            "sigma": (global_out[0][0].sigma - shooter_rating["global"]["sm5"]["sigma"]) * weight_sigma + shooter_rating["global"]["sm5"]["sigma"]
-        })
-        shooter_rating["global"][shooter_role].update({
-            "mu": (global_role_out[0][0].mu - shooter_rating["global"][shooter_role]["mu"]) * weight_mu * role_weight_mu + shooter_rating["global"][shooter_role]["mu"],
-            "sigma": (global_role_out[0][0].sigma - shooter_rating["global"][shooter_role]["sigma"]) * weight_sigma * role_weight_sigma + shooter_rating["global"][shooter_role]["sigma"]
-        })
-        shooter_rating[game.site_id]["sm5"].update({
-            "mu": (site_out[0][0].mu - shooter_rating[game.site_id]["sm5"]["mu"]) * weight_mu + shooter_rating[game.site_id]["sm5"]["mu"],
-            "sigma": (site_out[0][0].sigma - shooter_rating[game.site_id]["sm5"]["sigma"]) * weight_sigma + shooter_rating[game.site_id]["sm5"]["sigma"]
-        })
-        shooter_rating[game.site_id][shooter_role].update({
-            "mu": (site_role_out[0][0].mu - shooter_rating[game.site_id][shooter_role]["mu"]) * weight_mu * role_weight_mu + shooter_rating[game.site_id][shooter_role]["mu"],
-            "sigma": (site_role_out[0][0].sigma - shooter_rating[game.site_id][shooter_role]["sigma"]) * weight_sigma * role_weight_sigma + shooter_rating[game.site_id][shooter_role]["sigma"]
-        })
-
-        # update target ratings
-
-        # weights
-
-        # don't penalize medics extra just for being medic
-        if IntRole(target.role) == IntRole.MEDIC:
-            weight_mu = hit_mu
-            weight_sigma = hit_sigma
-
-        role_weight = SM5_ROLE_WEIGHT_MULTIPLIERS.get(target.role, (1, 1))
-        role_weight_mu = role_weight[0]
-        role_weight_sigma = role_weight[1]
-
-        target_rating["global"]["sm5"].update({
-            "mu": (global_out[1][0].mu - target_rating["global"]["sm5"]["mu"]) * weight_mu + target_rating["global"]["sm5"]["mu"],
-            "sigma": (global_out[1][0].sigma - target_rating["global"]["sm5"]["sigma"]) * weight_sigma + target_rating["global"]["sm5"]["sigma"]
-        })
-        target_rating["global"][target_role].update({
-            "mu": (global_role_out[1][0].mu - target_rating["global"][target_role]["mu"]) * weight_mu * role_weight_mu + target_rating["global"][target_role]["mu"],
-            "sigma": (global_role_out[1][0].sigma - target_rating["global"][target_role]["sigma"]) * weight_sigma * role_weight_sigma + target_rating["global"][target_role]["sigma"]
-        })
-        target_rating[game.site_id]["sm5"].update({
-            "mu": (site_out[1][0].mu - target_rating[game.site_id]["sm5"]["mu"]) * weight_mu + target_rating[game.site_id]["sm5"]["mu"],
-            "sigma": (site_out[1][0].sigma - target_rating[game.site_id]["sm5"]["sigma"]) * weight_sigma + target_rating[game.site_id]["sm5"]["sigma"]
-        })
-        target_rating[game.site_id][target_role].update({
-            "mu": (site_role_out[1][0].mu - target_rating[game.site_id][target_role]["mu"]) * weight_mu * role_weight_mu + target_rating[game.site_id][target_role]["mu"],
-            "sigma": (site_role_out[1][0].sigma - target_rating[game.site_id][target_role]["sigma"]) * weight_sigma * role_weight_sigma + target_rating[game.site_id][target_role]["sigma"]
-        })
-        
-        # save ratings
-
-        if shooter_player:
-            shooter_player.ratings = shooter_rating
-            shooter_player.save()
-
-        if target_player:
-            target_player.ratings = target_rating
-            target_player.save()
+            if is_target_medic:
+                medic_debt[team_key][track_name] += s_delta_mu + t_delta_mu
     
     for event in game.events.filter(
         type__in=[EventType.DAMAGED_OPPONENT, EventType.DOWNED_OPPONENT,
@@ -470,121 +397,59 @@ def update_sm5_rankings(game: "SM5Game") -> bool:
     ).order_by("time").all():  # only get the events that we need
         process_event(event)
 
+    # distribute "medic debt" to only logged in players to prevent rating inflation
+    for team_key, roster in (("team1", team1), ("team2", team2)):
+        logged_in = [(p, es) for p, es in roster if p.entity_id in players_by_id]
+        if not logged_in:
+            continue
+        for track_name, debt in medic_debt[team_key].items():
+            if debt != 0.0:
+                share = debt / len(logged_in)
+                for player, es in logged_in:
+                    get_tracks(player.ratings, introle_to_name(es.role))[track_name]["mu"] -= share
+
     # rate game
 
     # get teams from cache
 
-    team1 = []
-    team2 = []
-    teams = game.get_teams()
-    for entity_start in entity_starts:
-        player = players_by_id.get(entity_start.entity_id)
-        pair = (player if player else FakeDefaultPlayer(game.site_id), entity_start)
-        if entity_start.team.color_name == teams[0].color_name:
-            team1.append(pair)
-        else:
-            team2.append(pair)
-
-    # general ratings
-    team1_general = list(map(lambda pair: Rating(pair[0].ratings["global"]["sm5"]["mu"], pair[0].ratings["global"]["sm5"]["sigma"]), team1))
-    team2_general = list(map(lambda pair: Rating(pair[0].ratings["global"]["sm5"]["mu"], pair[0].ratings["global"]["sm5"]["sigma"]), team2))
-
-    winner_enum = (game.winner).enum if game.winner else None
+    winner_enum = game.winner.enum if game.winner else None
     if winner_enum == teams[0].enum:
-        ranks = [0, 1] # team 1 won, team 2 lost
+        ranks = [0, 1]
     elif winner_enum == teams[1].enum:
-        ranks = [1, 0] # team 2 won, team 1 lost
+        ranks = [1, 0]
     else:
-        ranks = [0, 0] # tie
-    
-    team1_general_new, team2_general_new = model.rate([team1_general, team2_general], ranks=ranks)
+        ranks = [0, 0]
 
-    for (player, es), rating in zip(team1, team1_general_new):
-        player.ratings["global"]["sm5"]["mu"] = rating.mu
-        player.ratings["global"]["sm5"]["sigma"] = rating.sigma
+    for track_name in ("global", "global_role", "site", "site_role"):
+        t1_dicts = [get_tracks(p.ratings, introle_to_name(es.role))[track_name] for p, es in team1]
+        t2_dicts = [get_tracks(p.ratings, introle_to_name(es.role))[track_name] for p, es in team2]
 
-    for (player, es), rating in zip(team2, team2_general_new):
-        player.ratings["global"]["sm5"]["mu"] = rating.mu
-        player.ratings["global"]["sm5"]["sigma"] = rating.sigma
+        t1_new, t2_new = model.rate(
+            [
+                [Rating(d["mu"], d["sigma"]) for d in t1_dicts],
+                [Rating(d["mu"], d["sigma"]) for d in t2_dicts],
+            ],
+            ranks=ranks,
+        )
 
-    # general role-specific ratings
-    team1_general_role = list(map(lambda pair: Rating(pair[0].ratings["global"][introle_to_name(pair[1].role)]["mu"], pair[0].ratings["global"][introle_to_name(pair[1].role)]["sigma"]), team1))
-    team2_general_role = list(map(lambda pair: Rating(pair[0].ratings["global"][introle_to_name(pair[1].role)]["mu"], pair[0].ratings["global"][introle_to_name(pair[1].role)]["sigma"]), team2))
-    
-    # rate
-    team1_general_role_new, team2_general_role_new = model.rate([team1_general_role, team2_general_role], ranks=ranks)
-    
-    for (player, es), rating in zip(team1, team1_general_role_new):
-        player.ratings["global"][introle_to_name(es.role)]["mu"] = rating.mu
-        player.ratings["global"][introle_to_name(es.role)]["sigma"] = rating.sigma
-    
-    for (player, es), rating in zip(team2, team2_general_role_new):
-        player.ratings["global"][introle_to_name(es.role)]["mu"] = rating.mu
-        player.ratings["global"][introle_to_name(es.role)]["sigma"] = rating.sigma
-
-    # site-specific ratings
-    team1_site = list(map(lambda pair: Rating(pair[0].ratings[game.site_id]["sm5"]["mu"], pair[0].ratings[game.site_id]["sm5"]["sigma"]), team1))
-    team2_site = list(map(lambda pair: Rating(pair[0].ratings[game.site_id]["sm5"]["mu"], pair[0].ratings[game.site_id]["sm5"]["sigma"]), team2))
-
-    # rate
-    team1_site_new, team2_site_new = model.rate([team1_site, team2_site], ranks=ranks)
-
-    for (player, es), rating in zip(team1, team1_site_new):
-        player.ratings[game.site_id]["sm5"]["mu"] = rating.mu
-        player.ratings[game.site_id]["sm5"]["sigma"] = rating.sigma
-
-    for (player, es), rating in zip(team2, team2_site_new):
-        player.ratings[game.site_id]["sm5"]["mu"] = rating.mu
-        player.ratings[game.site_id]["sm5"]["sigma"] = rating.sigma
-
-    # site-specific role ratings
-
-    team1_site_role = list(map(lambda pair: Rating(pair[0].ratings[game.site_id][introle_to_name(pair[1].role)]["mu"], pair[0].ratings[game.site_id][introle_to_name(pair[1].role)]["sigma"]), team1))
-    team2_site_role = list(map(lambda pair: Rating(pair[0].ratings[game.site_id][introle_to_name(pair[1].role)]["mu"], pair[0].ratings[game.site_id][introle_to_name(pair[1].role)]["sigma"]), team2))
-    
-    # rate
-    team1_site_role_new, team2_site_role_new = model.rate([team1_site_role, team2_site_role], ranks=ranks)
-
-    for (player, es), rating in zip(team1, team1_site_role_new):
-        player.ratings[game.site_id][introle_to_name(es.role)]["mu"] = rating.mu
-        player.ratings[game.site_id][introle_to_name(es.role)]["sigma"] = rating.sigma
-
-    for (player, es), rating in zip(team2, team2_site_role_new):
-        player.ratings[game.site_id][introle_to_name(es.role)]["mu"] = rating.mu
-        player.ratings[game.site_id][introle_to_name(es.role)]["sigma"] = rating.sigma
+        for d, r in zip(t1_dicts + t2_dicts, t1_new + t2_new):
+            d["mu"], d["sigma"] = r.mu, r.sigma
 
     # record current ratings (after game) for each entity end
     for entity_end in entity_ends:
         player = players_by_id.get(entity_end.entity.entity_id)
-
-        if player:
-            ratings = player.ratings
-        else:
-            ratings = {"global": deepcopy(BLANK_RATING_PER_SITE), game.site_id: deepcopy(BLANK_RATING_PER_SITE)}
-
-        role_name = introle_to_name(entity_end.entity.role)
-        entity_end.ratings.update(
-            {
-                "current": {
-                    "global": {
-                        "mu": ratings["global"]["sm5"]["mu"],
-                        "sigma": ratings["global"]["sm5"]["sigma"],
-                    },
-                    "global_role": {
-                        "mu": ratings["global"][role_name]["mu"],
-                        "sigma": ratings["global"][role_name]["sigma"],
-                    },
-                    "site": {
-                        "mu": ratings[game.site_id]["sm5"]["mu"],
-                        "sigma": ratings[game.site_id]["sm5"]["sigma"],
-                    },
-                    "site_role": {
-                        "mu": ratings[game.site_id][role_name]["mu"],
-                        "sigma": ratings[game.site_id][role_name]["sigma"],
-                    },
-                }
+        ratings = (
+            player.ratings
+            if player
+            else {
+                "global": deepcopy(BLANK_RATING_PER_SITE),
+                game.site_id: deepcopy(BLANK_RATING_PER_SITE),
             }
         )
+        tracks = get_tracks(ratings, introle_to_name(entity_end.entity.role))
+        entity_end.ratings["current"] = {
+            k: {"mu": v["mu"], "sigma": v["sigma"]} for k, v in tracks.items()
+        }
 
     # update database from the in memory ratings (all at once!)
     if players_by_id:

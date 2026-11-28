@@ -79,7 +79,7 @@
             </p>
         </div>
 
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-6">
 
             <div class="bg-base-200 rounded-xl p-5 sm:p-6">
                 <div class="text-sm text-base-content/60">
@@ -113,6 +113,15 @@
                 </div>
                 <div class="text-3xl sm:text-4xl font-bold mt-2">
                     {{ (predictive_accuracy*100)|round(2) if predictive_accuracy is not none else "N/A" }}%
+                </div>
+            </div>
+            <div class="col-span-2 md:col-span-1 bg-base-200 rounded-xl p-5 sm:p-6 tooltip text-left"
+                data-tip="Average number of ranked games required for LaserSkill's encounter-based rating system to reach 90% skill confidence.">
+                <div class="text-sm text-base-content/60">
+                    90% Confidence
+                </div>
+                <div class="text-3xl sm:text-4xl font-bold mt-2">
+                    ~10 Games
                 </div>
             </div>
         </div>

@@ -9,7 +9,7 @@ class IndexView(View):
         Handle GET requests for the index page.
         """
 
-        predictive_accuracy = cache.get("predictive_accuracy", "N/A%")
+        predictive_accuracy = cache.get("predictive_accuracy")
         
         return render(request, "index.html", context={
             "total_players": Player.objects.count(),
