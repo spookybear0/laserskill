@@ -506,7 +506,7 @@ def recalculate_rankings(start_game_id: Optional[int] = None):
     #for game in LaserballGame.objects.filter(ranked=True).order_by("start_time").all():
     #    update_laserball_rankings(game)
 
-@periodic_task(interval=timedelta(hours=2))
+@periodic_task(interval=timedelta(hours=24))
 @task
 def calculate_predictive_accuracy() -> float:
     """
@@ -564,6 +564,6 @@ def calculate_predictive_accuracy() -> float:
 
     logger.info(f"Predictive accuracy: {accuracy:.2%} ({correct_predictions}/{total_games})")
 
-    cache.set("predictive_accuracy", accuracy, timeout=60*60*24) # cache for 24 hours
+    cache.set("predictive_accuracy", accuracy, timeout=60*60*25) # cache for 25 hours
 
     return accuracy
