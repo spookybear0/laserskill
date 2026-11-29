@@ -26,9 +26,17 @@ LASERBALL_RANK_VERSION = 1
 
 MU = 25
 SIGMA = 25 / 3
-BETA = 11.532361760474393 # default: 25/6
+BETA = 10.882139842299134 # default: 25/6 = 4.167
 KAPPA = 0.0001
-TAU = 0.013747888075365032 # default: 25/300
+TAU = 0.01030296732485789 # default: 25/300
+
+# margin is the minimum score difference that is considered an impressive win
+# used after score is scaled so with margin = 0.6 and score scale 5000,
+# an "impressive" win is a 3000 point difference
+MARGIN = 0.5818137223301111 # default: 0.0
+# normalize scores to a smaller scale, found from std deviation of score differences in ranked games
+SCORE_SCALE = 5000 
+
 FEED = 0.8 # has not been optimized yet
 # How much of an average body's value is handed straight back to the enemy by
 # being farmable. 0 = stock openskill behaviour (an extra body is worth its
@@ -55,18 +63,18 @@ FEED = 0.8 # has not been optimized yet
 # the multipliers for mu and sigma are both 1
 
 
-SM5_HIT_WEIGHT_MU = 0.15033591448450598 # skill weight for hits in sm5
-SM5_HIT_WEIGHT_SIGMA = SM5_HIT_WEIGHT_MU * 0.352661184973038 # uncertainty weight for hits in sm5
+SM5_HIT_WEIGHT_MU = 0.09818703492481182 # skill weight for hits in sm5
+SM5_HIT_WEIGHT_SIGMA = SM5_HIT_WEIGHT_MU * 0.5498229978868315 # uncertainty weight for hits in sm5
 
-SM5_HIT_MEDIC_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 0.5587230020278293  # skill weight for medic hits in sm5
-SM5_HIT_MEDIC_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 1.9492451046292225  # uncertainty weight for medic hits in sm5
+SM5_HIT_MEDIC_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 0.5123975639617562  # skill weight for medic hits in sm5
+SM5_HIT_MEDIC_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 1.8348784618977663  # uncertainty weight for medic hits in sm5
 
 
-SM5_MISSILE_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 1.8461720042896694  # skill weight for missile hits in sm5
-SM5_MISSILE_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 0.644356103478984  # uncertainty weight for missile hits in sm5
+SM5_MISSILE_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 2.6319980238728635  # skill weight for missile hits in sm5
+SM5_MISSILE_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 0.6130815677830519  # uncertainty weight for missile hits in sm5
 
-SM5_MISSILE_MEDIC_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 1.8461720042896694 * 0.5587230020278293  # skill weight for medic missiles in sm5
-SM5_MISSILE_MEDIC_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 0.644356103478984 * 1.9492451046292225  # uncertainty weight for medic missiles in sm5
+SM5_MISSILE_MEDIC_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 2.6319980238728635 * 0.5123975639617562  # skill weight for medic missiles in sm5
+SM5_MISSILE_MEDIC_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 0.6130815677830519 * 1.8348784618977663  # uncertainty weight for medic missiles in sm5
 
 # sm5 role specific multipliers (multiply the above weights by these for role specific ratings)
 
@@ -139,7 +147,10 @@ def predict_win(self, teams: List[List[BradleyTerryFullRating]]) -> List[Union[i
 
 BradleyTerryFull.predict_win = predict_win
 
-model = BradleyTerryFull(MU, SIGMA, BETA, KAPPA, tau=TAU)
+# use margin for overall matches (score diff has an effect)
+model = BradleyTerryFull(MU, SIGMA, BETA, KAPPA, tau=TAU, limit_sigma=True, margin=MARGIN)
+# encounter uses tau=0 to avoid sigma inflation
+encounter_model = BradleyTerryFull(MU, SIGMA, BETA, KAPPA, tau=0, limit_sigma=True)
 Rating = BradleyTerryFullRating
 
 def introle_to_name(role: int):
@@ -230,6 +241,21 @@ class FakeDefaultPlayer:
 
     async def asave(self):
         pass
+
+def get_normalized_scores(game) -> list[float]:
+    raw1 = float(game.team1_score or 0)
+    raw2 = float(game.team2_score or 0)
+    norm_diff = (raw1 - raw2) / SCORE_SCALE
+
+    if game.winner == game.team1_enum:
+        norm_diff = max(norm_diff, 0.25)
+    elif game.winner == game.team2_enum:
+        norm_diff = min(norm_diff, -0.25)
+    else:
+        return [0.0, 0.0]
+
+    norm_diff = float(np.clip(norm_diff, -3.0, 3.0))
+    return [norm_diff, 0.0] if norm_diff > 0 else [0.0, -norm_diff]
 
 def update_sm5_rankings(game: "SM5Game") -> bool:
     """
@@ -362,14 +388,12 @@ def update_sm5_rankings(game: "SM5Game") -> bool:
             s_dict = s_tracks[track_name]
             t_dict = t_tracks[track_name]
 
-            out = model.rate(
+            out = encounter_model.rate(
                 [
                     [Rating(s_dict["mu"], s_dict["sigma"])],
                     [Rating(t_dict["mu"], t_dict["sigma"])],
                 ],
-                ranks=[0, 1],
-                tau=0,
-                limit_sigma=True,
+                ranks=[0, 1]
             )
 
             is_role_track = track_name.endswith("_role")
@@ -412,24 +436,18 @@ def update_sm5_rankings(game: "SM5Game") -> bool:
 
     # get teams from cache
 
-    winner_enum = game.winner.enum if game.winner else None
-    if winner_enum == teams[0].enum:
-        ranks = [0, 1]
-    elif winner_enum == teams[1].enum:
-        ranks = [1, 0]
-    else:
-        ranks = [0, 0]
-
     for track_name in ("global", "global_role", "site", "site_role"):
         t1_dicts = [get_tracks(p.ratings, introle_to_name(es.role))[track_name] for p, es in team1]
         t2_dicts = [get_tracks(p.ratings, introle_to_name(es.role))[track_name] for p, es in team2]
+
+        scores = get_normalized_scores(game)
 
         t1_new, t2_new = model.rate(
             [
                 [Rating(d["mu"], d["sigma"]) for d in t1_dicts],
                 [Rating(d["mu"], d["sigma"]) for d in t2_dicts],
             ],
-            ranks=ranks,
+            scores=scores
         )
 
         for d, r in zip(t1_dicts + t2_dicts, t1_new + t2_new):
