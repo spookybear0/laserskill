@@ -3,7 +3,7 @@ from typing import List, Union, Optional, TYPE_CHECKING
 from copy import deepcopy
 from .models.types import EntityType, IntRole
 if TYPE_CHECKING:
-    from .models import Game
+    from .models import Game, Team
     from .models.sm5 import SM5Game
 
 from openskill.models import BradleyTerryFull, BradleyTerryFullRating
@@ -13,6 +13,7 @@ from django.core.cache import cache
 from django.tasks import task
 from django_scheduled_tasks import periodic_task
 from datetime import timedelta
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -242,14 +243,14 @@ class FakeDefaultPlayer:
     async def asave(self):
         pass
 
-def get_normalized_scores(game) -> list[float]:
-    raw1 = float(game.team1_score or 0)
-    raw2 = float(game.team2_score or 0)
+def get_normalized_scores(teams: List["Team"], winner: "Team") -> list[float]:
+    raw1 = float(teams[0].score or 0)
+    raw2 = float(teams[1].score or 0)
     norm_diff = (raw1 - raw2) / SCORE_SCALE
 
-    if game.winner == game.team1_enum:
+    if winner == teams[0]:
         norm_diff = max(norm_diff, 0.25)
-    elif game.winner == game.team2_enum:
+    elif winner == teams[1]:
         norm_diff = min(norm_diff, -0.25)
     else:
         return [0.0, 0.0]
@@ -436,11 +437,11 @@ def update_sm5_rankings(game: "SM5Game") -> bool:
 
     # get teams from cache
 
+    scores = get_normalized_scores(teams, game.winner)
+
     for track_name in ("global", "global_role", "site", "site_role"):
         t1_dicts = [get_tracks(p.ratings, introle_to_name(es.role))[track_name] for p, es in team1]
         t2_dicts = [get_tracks(p.ratings, introle_to_name(es.role))[track_name] for p, es in team2]
-
-        scores = get_normalized_scores(game)
 
         t1_new, t2_new = model.rate(
             [
