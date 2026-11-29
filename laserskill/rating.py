@@ -13,7 +13,6 @@ from django.core.cache import cache
 from django.tasks import task
 from django_scheduled_tasks import periodic_task
 from datetime import timedelta
-import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -255,7 +254,7 @@ def get_normalized_scores(teams: List["Team"], winner: "Team") -> list[float]:
     else:
         return [0.0, 0.0]
 
-    norm_diff = float(np.clip(norm_diff, -3.0, 3.0))
+    norm_diff = float(min(max(norm_diff, -3.0), 3.0))
     return [norm_diff, 0.0] if norm_diff > 0 else [0.0, -norm_diff]
 
 def update_sm5_rankings(game: "SM5Game") -> bool:
