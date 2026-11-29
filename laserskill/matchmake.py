@@ -216,7 +216,7 @@ def matchmake_teams_with_roles_best_players(players: List["Player"], num_teams: 
         raise ValueError("num_teams must be between 2 and 4")
 
     def get_team_rating(team, roles):
-        return [player.get_rating(mode, site, role) for player, role in zip(team, roles)]
+        return [player.get_effective_role_rating(mode, site, role) for player, role in zip(team, roles)]
     
     def evaluate_teams(teams, roles):
         ideal_win_chance = 0.5
@@ -287,8 +287,8 @@ def matchmake_advanced(
     # these weights determine how much each factor contributes to the overall score
     # lower is better
 
-    WIN_WEIGHT = 4
-    MATCHUP_WEIGHT = 2
+    WIN_WEIGHT = 2
+    MATCHUP_WEIGHT = 4
     ROLE_BALANCE_WEIGHT = 7
 
     IMBALANCE_PENALTY_WEIGHT = 0.25
@@ -303,6 +303,7 @@ def matchmake_advanced(
         ITERATIONS = 0
 
     # how important is it for this role to be balanced in matchups?
+    # note: completely up to opinion (TODO: maybe let users set this parameter?)
     ROLE_WEIGHTS = {
         IntRole.COMMANDER: 0.9,
         IntRole.HEAVY: 1.0,
@@ -315,7 +316,7 @@ def matchmake_advanced(
     # helpers
 
     def get_team_rating(team, roles):
-        return [player.get_rating(mode, site, role) for player, role in zip(team, roles)]
+        return [player.get_effective_role_rating(role, site) for player, role in zip(team, roles)]
 
     def role_map(team, roles):
         return {r: p for p, r in zip(team, roles)}
@@ -332,9 +333,8 @@ def matchmake_advanced(
         for role, weight in ROLE_WEIGHTS.items():
 
             if role in map1 and role in map2:
-
-                r1 = (map1[role].get_rating(mode, site, role)).ordinal()
-                r2 = (map2[role].get_rating(mode, site, role)).ordinal()
+                r1 = map1[role].get_effective_role_rating(role, site).ordinal()
+                r2 = map2[role].get_effective_role_rating(role, site).ordinal()
 
                 diff += weight * abs(r1 - r2)
 
@@ -347,7 +347,7 @@ def matchmake_advanced(
         strength = 0
 
         for p, r in zip(team, roles):
-            strength += (p.get_rating(mode, site, r)).ordinal()
+            strength += (p.get_effective_role_rating(r, site)).ordinal()
 
         return strength
 
@@ -481,8 +481,8 @@ def get_win_chance(team1: List["Player"], team2: List["Player"], mode: GameType 
     logger.debug(f"Getting win chance for {team1} vs {team2}")
 
     if roles:
-        team1 = [p.get_rating(mode, site, r) for p, r in zip(team1, roles[0])]
-        team2 = [p.get_rating(mode, site, r) for p, r in zip(team2, roles[1])]
+        team1 = [p.get_effective_role_rating(r, site) for p, r in zip(team1, roles[0])]
+        team2 = [p.get_effective_role_rating(r, site) for p, r in zip(team2, roles[1])]
     else:
         # get rating object for mode
         team1 = [p.get_rating(mode, site) for p in team1]

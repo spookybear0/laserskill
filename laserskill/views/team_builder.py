@@ -35,12 +35,12 @@ class FakePlayer:
 class TeamBuilderView(View):
     http_method_names = ["get"]
 
-    async def get(self, request, tdf_name: Optional[str] = None):
+    def get(self, request, tdf_name: Optional[str] = None):
         """
         Handle GET requests for the team_builder page.
         """
         logger.info("Handling GET request for TeamBuilderView")
-        players = {player.entity_id: player async for player in Player.objects.annotate(
+        players = {player.entity_id: player for player in Player.objects.annotate(
             rating=ExpressionWrapper(
                 Cast(KT(f"ratings__global__sm5__mu"), FloatField())
                 - Cast(KT(f"ratings__global__sm5__sigma"), FloatField()) * Value(3.0),
@@ -52,12 +52,12 @@ class TeamBuilderView(View):
 
         if tdf_name:
             # get teams/roles from the game with the given tdf_name
-            game = await SM5Game.objects.filter(tdf_name=tdf_name).afirst()
+            game = SM5Game.objects.filter(tdf_name=tdf_name).first()
             logger.info(f"Retrieved game for tdf_name {tdf_name}: {game}")
 
             new_teams = []
             new_roles = []
-            teams = await sync_to_async(game.get_teams)()
+            teams = game.get_teams()
             logger.debug(f"Retrieved teams from game: {teams}")
 
             for team in teams:
@@ -67,12 +67,12 @@ class TeamBuilderView(View):
                     [
                         players[entity.entity_id] if entity.entity_id[0] == "#"
                         else FakePlayer(f"unrated-{entity.entity_id}")
-                        async for entity in entitys
+                        for entity in entitys
                     ]
                 )
                 new_roles.append([
                     entity.role
-                    async for entity in entitys
+                    for entity in entitys
                 ])
             
             logger.debug(f"New teams: {new_teams}, New roles: {new_roles}")
@@ -96,7 +96,7 @@ class TeamBuilderView(View):
             "match_roles_enabled": True,
         }
 
-        return await sync_to_async(render)(request, "team_builder.html", context=context)
+        return render(request, "team_builder.html", context=context)
     
 class TeamBuilderPlayersView(ListView):
     model = Player

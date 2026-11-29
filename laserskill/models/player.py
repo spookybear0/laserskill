@@ -5,6 +5,7 @@ from typing import Optional, Union
 from laserskill.rating import Rating, MU, SIGMA
 from django_enum import EnumField
 from django.urls import reverse
+import math
 
 """
 Player.ratings specification:
@@ -111,7 +112,7 @@ class Player(models.Model):
         else:
             return await Game.objects.filter(entityend__entity__entity_id=self.entity_id, site_id=site).acount()
 
-    def get_rating(self, game_type: Optional[GameType]=GameType.SM5, site: Optional[str]=None, role: Optional[IntRole]=None):
+    def get_rating(self, game_type: Optional[GameType]=GameType.SM5, site: Optional[str]=None, role: Optional[IntRole]=None) -> Rating:
         """
         Get specified rating from the player.ratings json object
         """
@@ -136,6 +137,34 @@ class Player(models.Model):
 
         return Rating(mu, sigma)
     
+    def get_effective_role_rating(self, role: Optional[IntRole]=None, site: Optional[str] = None, role_priority: float = 1.0) -> Rating:
+        """
+        Combines general and role-specific ratings using inverse variance weighting to produce an effective rating.
+
+        role: IntRole - role to get effective rating for
+        site: str - site id (ex: 4-43) or None for global rating
+        role_priority: float - alpha: 0.7 to 1.0 (higher = trusts role rating faster)
+        """
+        
+        gen_mu = self.get_rating(site=site).mu
+        gen_sigma = self.get_rating(site=site).sigma
+
+        role_mu = self.get_rating(site=site, role=role).mu
+        role_sigma = self.get_rating(site=site, role=role).sigma
+
+
+        prec_gen = 1.0 / max(gen_sigma ** 2, 1e-6)
+        prec_role = role_priority * (1.0 / max(role_sigma ** 2, 1e-6))
+
+        total_prec = prec_gen + prec_role
+        w_gen = prec_gen / total_prec
+        w_role = prec_role / total_prec
+
+        eff_mu = (w_gen * gen_mu) + (w_role * role_mu)
+        eff_sigma = math.sqrt((w_gen ** 2) * (gen_sigma ** 2) + (w_role ** 2) * (role_sigma ** 2))
+
+        return Rating(eff_mu, eff_sigma)
+    
     def get_all_ratings_formatted(self):
         """
         Get all ratings from the player.ratings json object and format them into a string
@@ -149,7 +178,7 @@ class Player(models.Model):
 
         type_order = ["sm5", "commander", "heavy", "scout", "ammo", "medic", "laserball"]
 
-        # First, add global ratings
+        # global
         if "global" in self.ratings:
             ratings_str += "Global:\n"
             for game_type in type_order:
@@ -158,8 +187,12 @@ class Player(models.Model):
                     game_type = "SM5" if game_type == "sm5" else game_type.capitalize()
                     ratings_str += f"  {game_type}: {round(Rating(rating['mu'], rating['sigma']).ordinal(), 3)}\n"
 
-        # Then, add site-specific ratings
-        for site, site_ratings in self.ratings.items():
+        ratings = self.ratings.copy()
+        ratings.pop("global", None)
+        ratings = dict(sorted(ratings.items(), key=lambda item: self.get_rating(site=item[0]).ordinal(), reverse=True))
+
+        # site-specific, sorted by global sm5 rating
+        for site, site_ratings in ratings.items():
             if site == "global":
                 continue
 
