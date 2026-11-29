@@ -38,7 +38,6 @@
                 </select>
             {% endif %}
 
-            <!-- cally calendar popover button styled with daisyUI -->
             <button popovertarget="cally-popover" class="input input-bordered w-full flex items-center justify-between text-left" id="date-display" style="anchor-name:--cally-btn">
                 <span id="current-date-label">
                     {% if current_date_range %}
@@ -50,7 +49,6 @@
                 <svg xmlns="http://w3.org" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-calendar"><path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/></svg>
             </button>
 
-            <!-- cally calendar popover content styled with daisyUI -->
             <div popover id="cally-popover" class="dropdown-content bg-base-100 rounded-box shadow-xl border border-base-200 mt-2 p-4" style="position-anchor: --cally-btn; top: anchor(bottom); left: anchor(left);">
 
                 <calendar-range
@@ -66,7 +64,6 @@
                     <button slot="previous" class="btn btn-sm btn-ghost btn-circle">❮</button>
                     <button slot="next" class="btn btn-sm btn-ghost btn-circle">❯</button>
 
-                    <!-- 5. Year Dropdown Selection -->
                     <calendar-select-year slot="heading" max-years="14" class="w-24 text-center"></calendar-select-year>
                     
                     <calendar-month></calendar-month>

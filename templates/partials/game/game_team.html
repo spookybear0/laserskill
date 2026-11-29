@@ -1,6 +1,6 @@
 <div class="container mx-auto bg-base-200 rounded-2xl shadow-xl p-10 mb-8" hx-swap="outerHTML" id="team-table-{{ index }}">
     <div class="flex flex-col gap-2">
-        <!--add unranked tag-->
+        {# TODO: unranked tag #}
         <div class="flex flex-row gap-2 justify-between items-center">
             <h1 class="text-2xl font-bold" style="color: {{ team.enum.css_color_name }}">
                 {{ team.name }}: {{ team.score + game.get_team_score_adjustment(team) }}{{ game.get_team_score_adjustment_str(team) }}
@@ -12,7 +12,7 @@
         </div>
         <div class="overflow-x-auto">
             <table class="table w-full table-sm">
-                <!--won tag-->
+                {# tag for who won? #}
                 <thead>
                     <tr>
                         <th>Codename</th>
