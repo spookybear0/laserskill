@@ -18,17 +18,20 @@ class GameView(DetailView):
         tdf_name = self.kwargs.get("tdf_name")
         return Game.objects.get(tdf_name=tdf_name)
     
-    async def sm5(self, game: SM5Game, context):
+    def sm5(self, game: SM5Game, context):
         context["rematchmake_obj"] = {}
-        context["teams"] = await sync_to_async(game.get_teams)()
-        context["win_chances"] = await game.get_win_chance_before_game(consider_site=False, consider_roles=False)
+        context["teams"] = game.get_teams()
+        context["win_chances"] = game.get_win_chance_before_game(consider_site=False, consider_roles=False)
+
+        # sort teams by score (including 10k bonus if applicable)
+        context["teams"] = sorted(context["teams"], key=lambda team: team.score + game.get_team_score_adjustment(team), reverse=True)
 
         if game.ranked:
             # get entity end ratings ahead of time
             context["ratings"] = {}
 
             for team in context["teams"]:
-                async for entity in team.entity_starts.prefetch_related("entity_end").all():
+                for entity in team.entity_starts.prefetch_related("entity_end").all():
                     context["ratings"][entity.entity_id] = {
                         "current": (
                             entity.entity_end.get_rating("current", use_site=False, consider_roles=False)
@@ -39,23 +42,23 @@ class GameView(DetailView):
                     }
                     
 
-    async def laserball(self, game, context):
+    def laserball(self, game, context):
         pass
     
-    async def get(self, request, *args, **kwargs):
+    def get(self, request, *args, **kwargs):
         """
         Handle GET requests for the game detail page.
         """
-        self.object = await sync_to_async(self.get_object)()
+        self.object = self.get_object()
         context = self.get_context_data(object=self.object)
         game = self.object
 
-        if await sync_to_async(hasattr)(game, "sm5game"):
-            game = await sync_to_async(getattr)(game, "sm5game")
-            await self.sm5(game, context)
-        elif await sync_to_async(hasattr)(game, "laserballgame"):
-            game = await sync_to_async(getattr)(game, "laserballgame")
-            await self.laserball(game, context)
+        if hasattr(game, "sm5game"):
+            game = getattr(game, "sm5game")
+            self.sm5(game, context)
+        elif hasattr(game, "laserballgame"):
+            game = getattr(game, "laserballgame")
+            self.laserball(game, context)
             
         self.object = game
         context.update({

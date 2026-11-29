@@ -341,7 +341,7 @@ class Game(models.Model):
     def local_start_time(self):
         return self.start_time.astimezone(self.site.timezone)
     
-    async def get_win_chance(self, timeframe: Optional[str] = None, consider_site: bool = True, consider_roles: bool = True) -> List[float]:
+    def get_win_chance(self, timeframe: Optional[str] = None, consider_site: bool = True, consider_roles: bool = True) -> List[float]:
         """
         Calculates the win chance for the game based on the players' ratings.
         The timeframe can be "before", "after", or None.
@@ -364,14 +364,14 @@ class Game(models.Model):
             "after": "current"
         }.get(timeframe, None)
 
-        teams = await sync_to_async(self.get_teams)()
+        teams = self.get_teams()
 
         # get the win chance for red team
         # this is based on the previous_elo of the player's entity_end
 
         # get all the entity_ends for the red team
 
-        entity_ends_team1 = [entity_end async for entity_end in self.entity_ends.filter(entity__team__color_name=teams[0].color_name, entity__type=EntityType.PLAYER)]
+        entity_ends_team1 = [entity_end for entity_end in self.entity_ends.filter(entity__team__color_name=teams[0].color_name, entity__type=EntityType.PLAYER)]
 
         # get the previous elo for each player
 
@@ -379,7 +379,7 @@ class Game(models.Model):
 
         # get all the entity_ends for the green team
 
-        entity_ends_team2 = [entity_end async for entity_end in self.entity_ends.filter(entity__team__color_name=teams[1].color_name, entity__type=EntityType.PLAYER)]
+        entity_ends_team2 = [entity_end for entity_end in self.entity_ends.filter(entity__team__color_name=teams[1].color_name, entity__type=EntityType.PLAYER)]
 
         # get the previous elo for each player
 
@@ -393,19 +393,19 @@ class Game(models.Model):
             elos_team2
         ])
     
-    async def get_win_chance_before_game(self, consider_site: bool=True, consider_roles: bool=True) -> List[float]:
+    def get_win_chance_before_game(self, consider_site: bool=True, consider_roles: bool=True) -> List[float]:
         """
         Returns the win chance before the game started.
         This is based on the previous ratings of the players.
         """
-        return await self.get_win_chance("before", consider_site, consider_roles)
+        return self.get_win_chance("before", consider_site, consider_roles)
     
-    async def get_win_chance_after_game(self, consider_site: bool=True, consider_roles: bool=True) -> List[float]:
+    def get_win_chance_after_game(self, consider_site: bool=True, consider_roles: bool=True) -> List[float]:
         """
         Returns the win chance after the game ended.
         This is based on the ratings of the players after the game ended.
         """
-        return await self.get_win_chance("after", consider_site, consider_roles)
+        return self.get_win_chance("after", consider_site, consider_roles)
 
     def get_absolute_url(self):
         return reverse("game_detail", kwargs={"tdf_name": self.tdf_name})
