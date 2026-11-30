@@ -18,6 +18,7 @@ import asyncio
 from concurrent.futures import ProcessPoolExecutor
 from django.tasks import task
 from django_scheduled_tasks import periodic_task
+import requests
 
 logger = logging.getLogger(__name__)
 
@@ -98,47 +99,47 @@ async def download_legacy_tdf():
             i += 1
 
 
-async def download_tdfs(start_date: Optional[str] = None, game_type: Optional[str] = None, site_id: Optional[str] = None):
-    async with aiohttp.ClientSession() as session:
-        payload = {
-            "start_date": "1970-01-01"
-        }
-        if start_date:
-            payload["start_date"] = start_date
-        if site_id:
-            payload["center"] = site_id
-        if game_type:
-            payload["game_type"] = game_type
+def download_tdfs(start_date: Optional[str] = None, game_type: Optional[str] = None, site_id: Optional[str] = None):
 
-        async with session.get("https://lfstats.com/api/games", params=payload) as response:
-            games = (await response.json())["data"]
+    payload = {
+        "start_date": "1970-01-01"
+    }
+    if start_date:
+        payload["start_date"] = start_date
+    if site_id:
+        payload["center"] = site_id
+    if game_type:
+        payload["game_type"] = game_type
 
-            for i, game in enumerate(reversed(games)):
-                if game["competition_slug"]:
-                    # competitive game, skip
-                    continue
+    response = requests.get("https://lfstats.com/api/games", params=payload)
+    games = response.json()["data"]
 
-                # create /tdfs directory if it doesn't exist
+    for i, game in enumerate(reversed(games)):
+        if game["competition_slug"]:
+            # competitive game, skip
+            continue
 
-                if not os.path.exists("tdfs"):
-                    os.makedirs("tdfs")
-                
-                # download game into tdfs/ from game["tdf_url"]
+        # create /tdfs directory if it doesn't exist
 
-                tdf_url = game["tdf_url"]
-                tdf_filename = tdf_url.split("/")[-1]
+        if not os.path.exists("tdfs"):
+            os.makedirs("tdfs")
+        
+        # download game into tdfs/ from game["tdf_url"]
 
-                # check if we have the tdf already
+        tdf_url = game["tdf_url"]
+        tdf_filename = tdf_url.split("/")[-1]
 
-                if os.path.exists(f"tdfs/{tdf_filename}"):
-                    logger.info(f"Already have {tdf_filename}, skipping download")
-                    continue
+        # check if we have the tdf already
 
-                async with session.get(tdf_url) as tdf_response:
-                    if tdf_response.status == 200:
-                        with open(f"tdfs/{tdf_filename}", "wb") as tdf_file:
-                            logger.info(f"Downloading {tdf_filename} ({i+1}/{len(games)})")
-                            tdf_file.write(await tdf_response.read())
+        if os.path.exists(f"tdfs/{tdf_filename}"):
+            logger.info(f"Already have {tdf_filename}, skipping download")
+            continue
+
+        tdf_response = requests.get(tdf_url)
+        if tdf_response.status == 200:
+            with open(f"tdfs/{tdf_filename}", "wb") as tdf_file:
+                logger.info(f"Downloading {tdf_filename} ({i+1}/{len(games)})")
+                tdf_file.write(tdf_response.content)
 
     
 async def mass_parse_tdfs(skip_rankings: bool = False, dont_skip: bool = False):
@@ -196,7 +197,7 @@ async def mass_parse_tdfs(skip_rankings: bool = False, dont_skip: bool = False):
 
 @periodic_task(interval=timedelta(hours=2))
 @task
-def import_tdfs_task():
+def import_tdfs_task() -> None:
     # download tdfs from lfstats and laserforce_ranking
     # TODO: switch auto upload to laserskill.net
 
@@ -212,7 +213,7 @@ def import_tdfs_task():
     # download tdfs from lfstats.com
 
     # TODO: laserball
-    async_to_sync(download_tdfs)(start_date, "sm5")
+    download_tdfs(start_date, "sm5")
 
     # download tdfs from laserforce_ranking
 
