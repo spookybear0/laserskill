@@ -230,23 +230,40 @@
             updateTeams();
         }
 
-        new Sortable(document.getElementById('team-table-body-0'), {
-            group: 'shared',
-            animation: 100,
-            onEnd: onEnd
-        });
-
-        new Sortable(document.getElementById('team-table-body-1'), {
-            group: 'shared',
-            animation: 100,
-            onEnd: onEnd
-        });
-
-        new Sortable(document.getElementById('player-table-body'), {
-            group: 'shared',
-            animation: 100,
-            onEnd: onEnd
-        });
+        function setupDroppableTable(containerId, tbodyId) {
+            const container = document.getElementById(containerId);
+            const tbody = document.getElementById(tbodyId);
+        
+            // normal sortable area
+            new Sortable(tbody, {
+                group: 'shared',
+                emptyInsertThreshold: 50,
+                animation: 0,
+                onEnd: onEnd
+            });
+        
+            // make it so you can drop anywhere on the container, not just the <tbody>
+            new Sortable(container, {
+                group: 'shared',
+                draggable: '.ignore-drag', // dont drag <table>
+                ghostClass: 'hidden',
+                onAdd: function (evt) {
+                    tbody.appendChild(evt.item);
+                    
+                    if (typeof onEnd === 'function') {
+                        onEnd({
+                            ...evt,
+                            to: tbody
+                        });
+                    }
+                }
+            });
+        }
+        
+        setupDroppableTable('team-table-0', 'team-table-body-0');
+        setupDroppableTable('team-table-1', 'team-table-body-1');
+        setupDroppableTable('player-table', 'player-table-body');
+        
     }
 
     function getTeamState() {
