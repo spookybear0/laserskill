@@ -346,10 +346,8 @@
 
     document.addEventListener('DOMContentLoaded', loaded);
     document.addEventListener('htmx:afterSwap', function (event) {
-        if (event.target.id === 'teams') {
-            initializeSortable();
-            displayWinChances();
-        }
+        initializeSortable();
+        displayWinChances();
     });
     document.addEventListener('htmx:configRequest', function (event) {
         event.detail.parameters.mode = document.querySelector('[data-mode]').dataset.mode;
