@@ -3,7 +3,6 @@ from django.urls import reverse
 from jinja2 import Environment
 from django.db.models import Sum, Avg
 from asgiref.sync import sync_to_async
-from .models.banner import Banner
 import os
 
 if os.name == "nt":
@@ -19,6 +18,7 @@ def environment(**options):
     env = Environment(**options)
 
     from .models.types import SITES, SITE_BY_ID, COMPETITIVE_SITES, SITE_BY_IPL_NAME, IntRole, EntityType, RoleLock, NAME_TO_TEAM
+    from .models.banner import Banner
 
     # inject Django helper functions into Jinja2 templates
     env.globals.update(

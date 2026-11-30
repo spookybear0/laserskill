@@ -6,38 +6,23 @@ from .config import config
 import os
 import sys
 import datetime
-import psycopg
 from django.db.backends.signals import connection_created
 from django.dispatch import receiver
 from psycopg.types.datetime import (
     DateDumper,
     DatetimeDumper,
-    DatetimeNoTzDumper,
-    IntervalDumper,
     TimeDumper,
-    TimeNoTzDumper,
+    TimedeltaDumper,
 )
-
-class PyPyDatetimeDumper(DatetimeDumper):
-    def dump(self, obj: datetime.datetime) -> bytes:
-        if obj.tzinfo is None:
-            return DatetimeNoTzDumper(self.cls, self._context).dump(obj)
-        return super().dump(obj)
-
-class PyPyTimeDumper(TimeDumper):
-    def dump(self, obj: datetime.time) -> bytes:
-        if obj.tzinfo is None:
-            return TimeNoTzDumper(self.cls, self._context).dump(obj)
-        return super().dump(obj)
 
 @receiver(connection_created)
 def register_pypy_psycopg_adapters(sender, connection, **kwargs):
     if connection.vendor == "postgresql":
         adapters = connection.connection.adapters
-        adapters.register_dumper(datetime.timedelta, IntervalDumper)
+        adapters.register_dumper(datetime.timedelta, TimedeltaDumper)
         adapters.register_dumper(datetime.date, DateDumper)
-        adapters.register_dumper(datetime.datetime, PyPyDatetimeDumper)
-        adapters.register_dumper(datetime.time, PyPyTimeDumper)
+        adapters.register_dumper(datetime.datetime, DatetimeDumper)
+        adapters.register_dumper(datetime.time, TimeDumper)
 
 async def startup_async():
     from laserskill.tdf import download_legacy_tdf, download_tdfs, mass_parse_tdfs
