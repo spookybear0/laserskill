@@ -12,6 +12,8 @@
     unrated_player_count = 0;
     team_count = 2;
 
+    let latestUpdateId = 0;
+
     function updateRoleImage(element, entity_id, role) {
         const image = document.getElementById('role-image-' + entity_id);
         const row = image.closest('tr');
@@ -144,9 +146,14 @@
     }
 
     function updateTeams() {
+        latestUpdateId++;
         htmx.ajax('POST', '{{ url("team_builder_teams") }}', {
+            source: '#teams',
             target: '#teams',
-            swap: 'outerHTML'
+            swap: 'outerHTML',
+            headers: {
+                'X-Update-Id': String(latestUpdateId)
+            }
         });
     }
 
@@ -233,6 +240,11 @@
         function setupDroppableTable(containerId, tbodyId) {
             const container = document.getElementById(containerId);
             const tbody = document.getElementById(tbodyId);
+
+            const existingInstance = Sortable.get(tbody);
+            if (existingInstance) {
+                existingInstance.destroy();
+            }
         
             // normal sortable area
             new Sortable(tbody, {
@@ -346,6 +358,14 @@
         event.detail.parameters.roles_enabled = document.getElementById('roles-toggle').checked ? 'true' : 'false';
         event.detail.parameters.match_roles_enabled = document.getElementById('match-roles-toggle').checked ? 'true' : 'false';
     });
+    document.addEventListener('htmx:beforeOnLoad', function(evt) {
+        const requestId = evt.detail.requestConfig?.headers?.['X-Update-Id'];
+        
+        // if this request has an update id and it's no longer the latest, abort response processing
+        if (requestId && Number(requestId) !== latestUpdateId) {
+            evt.preventDefault();
+        }
+    });    
 
 </script>
 
