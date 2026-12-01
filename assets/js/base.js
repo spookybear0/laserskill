@@ -1,29 +1,15 @@
 function localizeTimes() {
     const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-    document.querySelectorAll(".local-time-full").forEach(element => {
-        const date = new Date(element.dateTime);
-
+    document.querySelectorAll(".local-time").forEach(element => {
         const gameTimeZone = element.dataset.timezone;
 
-        element.textContent = date.toLocaleString([], {
-            dateStyle: "medium",
-            timeStyle: "short",
-            hourCycle: "h23"
-        });
-
         // show that the time has been converted to user's local timezone if the game timezone is different from the browser timezone
-        if (gameTimeZone && gameTimeZone !== browserTimeZone) {
-            element.classList.add("font-bold");
+        if (gameTimeZone && gameTimeZone === browserTimeZone) {
+            // remove the timezone from end of the text (if we are in PST remove the PST from "(datetime) PST")
+            console.log('removing timezone from end of text for element', element);
+            element.textContent = element.textContent.replace(/\s\w+$/, '');
         }
-    });
-    document.querySelectorAll(".local-time-only").forEach(element => {
-        const date = new Date(element.dateTime);
-
-        element.textContent = date.toLocaleString([], {
-            timeStyle: "short",
-            hourCycle: "h23"
-        });
     });
 }
 function initDrawer() {
