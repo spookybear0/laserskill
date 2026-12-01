@@ -192,13 +192,15 @@ class TeamBuilderTeamsView(TemplateView):
                 sorted_team = sorted(zip(team, new_roles[i]), key=lambda x: x[1].value)
                 new_teams[i], new_roles[i] = zip(*sorted_team) if sorted_team else ([], [])
 
-        context["teams"] = new_teams
-        context["roles"] = new_roles
-        context["locks"] = [[role_lock_dict.get(player.entity_id, RoleLock("none")).value for player in team] for team in new_teams]
-        context["roles_enabled"] = roles_enabled
-        context["match_roles_enabled"] = match_roles_enabled
-        context["win_chances"] = get_win_chances(new_teams, GameType(mode), site, roles=new_roles if roles_enabled else None) \
-                if new_teams and new_teams[0] and new_teams[1] else [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]
+        context.update({
+            "teams": new_teams,
+            "roles": new_roles,
+            "locks": locks,
+            "roles_enabled": roles_enabled,
+            "match_roles_enabled": match_roles_enabled,
+            "win_chances": get_win_chances(new_teams, GameType(mode), site, roles=new_roles if roles_enabled else None) \
+                if new_teams and new_teams[0] and new_teams[1] else [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]],
+        })
 
         logger.debug("Matchmaking completed and context updated")
 
@@ -249,14 +251,16 @@ class TeamBuilderUpdateView(TemplateView):
             new_teams = [[], []]
             new_roles = [[], []]
 
-        context["players"] = Player.objects.annotate(rating=rating_expr).order_by('-rating')
-        context["teams"] = new_teams
-        context["roles"] = new_roles
-        context["locks"] = locks
-        context["roles_enabled"] = roles_enabled
-        context["match_roles_enabled"] = match_roles_enabled
-        context["win_chances"] = get_win_chances(new_teams, GameType(mode), site, roles=new_roles if roles_enabled else None) \
-            if new_teams and new_teams[0] and new_teams[1] else [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]
+        context.update({
+            "players": Player.objects.annotate(rating=rating_expr).order_by('-rating'),
+            "teams": new_teams,
+            "roles": new_roles,
+            "locks": locks,
+            "roles_enabled": roles_enabled,
+            "match_roles_enabled": match_roles_enabled,
+            "win_chances": get_win_chances(new_teams, GameType(mode), site, roles=new_roles if roles_enabled else None) \
+                if new_teams and new_teams[0] and new_teams[1] else [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]],
+        })
 
         logger.debug("Updated context with new teams and players")
 

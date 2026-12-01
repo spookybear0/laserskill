@@ -61,20 +61,20 @@ class EntityStart(models.Model):
     sm5_stats = models.OneToOneField("SM5Stats", on_delete=models.SET_NULL, null=True) # the sm5 stats for this entity, if it exists
     laserball_stats = models.OneToOneField("LaserballStats", on_delete=models.SET_NULL, null=True) # the laserball stats for this entity, if it exists
 
-    async def get_current_codename(self) -> str:
+    def get_current_codename(self) -> str:
         # if the player has changed their name since the game, get the current name
         from models.player import Player
-        player = await Player.objects.filter(entity_id=self.entity_id).afirst()
+        player = Player.objects.filter(entity_id=self.entity_id).first()
         if player:
             return player.codename
         return self.name
     
-    async def get_penalty_count(self) -> int:
+    def get_penalty_count(self) -> int:
         """Returns the number of penalties this player received in this game."""
-        penalty_count = await self.game.events.filter(
+        penalty_count = self.game.events.filter(
             type=EventType.PENALTY,
             entity1=self.entity_id
-        ).acount()
+        ).count()
         return penalty_count
     
     def __str__(self):

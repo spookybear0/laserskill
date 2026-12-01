@@ -4,3 +4,13 @@
 @source not "./daisyui{,*}.mjs";
 
 @plugin "./daisyui.mjs";
+
+.yellow-card {
+    background-color: yellow;
+    display: inline-block;
+    width: 1em;
+    height: 1.5em;
+    border-radius: 3px;
+    vertical-align: center;
+    margin-right: 0px;
+}

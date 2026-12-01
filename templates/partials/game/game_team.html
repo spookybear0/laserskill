@@ -41,6 +41,10 @@
                             {% else %}
                             {{ entity.name }}
                             {% endif %}
+                            {% set penalties = entity.get_penalty_count() %}
+                            {% if penalties > 0 %}
+                                {% include 'partials/game/game_penalty.html' %}
+                            {% endif %}
                         </td>
                         <td><img src="{{ static('sm5/roles/' + entity.role.name.lower() + '.png') }}" alt="{{ entity.role.value }}" class="w-6 h-6"></td>
                         <td>{{ entity.entity_end.score }}</td>

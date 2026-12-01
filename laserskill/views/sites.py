@@ -24,7 +24,7 @@ class SiteListView(View):
             if game_count == 0:
                 continue
 
-            sm5_games = SM5Game.objects.filter(site_id=site.id)
+            sm5_games = SM5Game.objects.filter(site_id=site.id, ranked=True)
             sm5_game_count = sm5_games.count()
 
             player_counts = (
