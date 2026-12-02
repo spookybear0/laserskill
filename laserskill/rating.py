@@ -6,7 +6,7 @@ if TYPE_CHECKING:
     from .models import Game, Team
     from .models.sm5 import SM5Game
 
-from openskill.models import BradleyTerryFull, BradleyTerryFullRating
+from openskill.models import PlackettLuce, PlackettLuceRating
 from openskill.models.weng_lin.common import phi_major
 import logging
 from django.core.cache import cache
@@ -24,16 +24,15 @@ LASERBALL_RANK_VERSION = 1
 # CONSTANTS
 # optimized parameters using data on and before 11/23/2026
 
-MU = 25
-SIGMA = 25 / 3
-BETA = 10.882139842299134 # default: 25/6 = 4.167
-KAPPA = 0.0001
-TAU = 0.01030296732485789 # default: 25/300
+BETA = 14.016022703347064 # default: 25/6 = 4.167
+TAU = 0.017529462170447593 # default: 25/300
+
+SCORE_SCALE = 5000.0
 
 # margin is the minimum score difference that is considered an impressive win
-# used after score is scaled so with margin = 0.6 and score scale 5000,
-# an "impressive" win is a 3000 point difference
-MARGIN = 0.5818137223301111 # default: 0.0
+# used after score is scaled so with margin = 1.8 and score scale 5000,
+# an "impressive" win is a 9000 point difference
+MARGIN = 1.81133377248914 # default: 0.0
 # normalize scores to a smaller scale, found from std deviation of score differences in ranked games
 SCORE_SCALE = 5000 
 
@@ -63,18 +62,17 @@ FEED = 0.8 # has not been optimized yet
 # the multipliers for mu and sigma are both 1
 
 
-SM5_HIT_WEIGHT_MU = 0.09818703492481182 # skill weight for hits in sm5
-SM5_HIT_WEIGHT_SIGMA = SM5_HIT_WEIGHT_MU * 0.5498229978868315 # uncertainty weight for hits in sm5
+SM5_HIT_WEIGHT_MU = 0.06727249629849749 # skill weight for hits in sm5
+SM5_HIT_WEIGHT_SIGMA = SM5_HIT_WEIGHT_MU * 0.9832466022848402 # uncertainty weight for hits in sm5
 
-SM5_HIT_MEDIC_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 0.5123975639617562  # skill weight for medic hits in sm5
-SM5_HIT_MEDIC_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 1.8348784618977663  # uncertainty weight for medic hits in sm5
+SM5_HIT_MEDIC_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 0.5069572267504666 # skill weight for medic hits in sm5
+SM5_HIT_MEDIC_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 0.576662095709296 # uncertainty weight for medic hits in sm5
 
+SM5_MISSILE_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 3.690431837366739 # skill weight for missile hits in sm5
+SM5_MISSILE_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 0.6676904232495526 # uncertainty weight for missile hits in sm5
 
-SM5_MISSILE_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 2.6319980238728635  # skill weight for missile hits in sm5
-SM5_MISSILE_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 0.6130815677830519  # uncertainty weight for missile hits in sm5
-
-SM5_MISSILE_MEDIC_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 2.6319980238728635 * 0.5123975639617562  # skill weight for medic missiles in sm5
-SM5_MISSILE_MEDIC_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 0.6130815677830519 * 1.8348784618977663  # uncertainty weight for medic missiles in sm5
+SM5_MISSILE_MEDIC_WEIGHT_MU = SM5_HIT_WEIGHT_MU * 3.690431837366739 * 0.5069572267504666 # skill weight for medic missiles in sm5
+SM5_MISSILE_MEDIC_WEIGHT_SIGMA = SM5_HIT_WEIGHT_SIGMA * 0.6676904232495526 * 0.576662095709296 # uncertainty weight for medic missiles in sm5
 
 # sm5 role specific multipliers (multiply the above weights by these for role specific ratings)
 
@@ -103,7 +101,7 @@ LB_GOAL_WEIGHT_SIGMA = 0.75  # uncertainty weight for goals in laserball
 LB_ASSIST_WEIGHT_MU = 0.2  # skill weight for assists in laserball
 LB_ASSIST_WEIGHT_SIGMA = 0.2  # uncertainty weight for assists in laserball
 
-def predict_win(self, teams: List[List[BradleyTerryFullRating]]) -> List[Union[int, float]]:
+def predict_win(self, teams: List[List[PlackettLuceRating]]) -> List[Union[int, float]]:
     # Check Arguments
     self._check_teams(teams)
 
@@ -143,15 +141,15 @@ def predict_win(self, teams: List[List[BradleyTerryFullRating]]) -> List[Union[i
         return [result, 1 - result]
 
     # TODO: Implement uneven team adjustment for 3 and 4 teams
-    return BradleyTerryFull.predict_win(self, teams)
+    return PlackettLuce.predict_win(self, teams)
 
-BradleyTerryFull.predict_win = predict_win
+PlackettLuce.predict_win = predict_win
 
 # use margin for overall matches (score diff has an effect)
-model = BradleyTerryFull(MU, SIGMA, BETA, KAPPA, tau=TAU, limit_sigma=True, margin=MARGIN)
+model = PlackettLuce(MU, SIGMA, BETA, KAPPA, tau=TAU, limit_sigma=True, margin=MARGIN)
 # encounter uses tau=0 to avoid sigma inflation
-encounter_model = BradleyTerryFull(MU, SIGMA, BETA, KAPPA, tau=0, limit_sigma=True)
-Rating = BradleyTerryFullRating
+encounter_model = PlackettLuce(MU, SIGMA, BETA, KAPPA, tau=0, limit_sigma=True)
+Rating = PlackettLuceRating
 
 def introle_to_name(role: int):
     from .models.types import IntRole
