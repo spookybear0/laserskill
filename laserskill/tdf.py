@@ -136,7 +136,7 @@ def download_tdfs(start_date: Optional[str] = None, game_type: Optional[str] = N
             continue
 
         tdf_response = requests.get(tdf_url)
-        if tdf_response.status == 200:
+        if tdf_response.status_code == 200:
             with open(f"tdfs/{tdf_filename}", "wb") as tdf_file:
                 logger.info(f"Downloading {tdf_filename} ({i+1}/{len(games)})")
                 tdf_file.write(tdf_response.content)
