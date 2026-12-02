@@ -24,7 +24,10 @@ LASERBALL_RANK_VERSION = 1
 # CONSTANTS
 # optimized parameters using data on and before 11/23/2026
 
+MU = 25.0 # default: 25.0
+SIGMA = MU/3 # default: 25/3 = 8.333
 BETA = 14.016022703347064 # default: 25/6 = 4.167
+KAPPA = 0.0001
 TAU = 0.017529462170447593 # default: 25/300
 
 SCORE_SCALE = 5000.0
