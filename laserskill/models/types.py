@@ -84,6 +84,13 @@ SITES = [
         competitive=True
     ),
     Site(
+        id="3-1",
+        name="Wellington",
+        ipl_name="Laserforce Wellington, NZ",
+        timezone=ZoneInfo("Pacific/Auckland"),
+        competitive=False
+    ),
+    Site(
         id="3-3",
         name="Auckland Wairau",
         ipl_name="Laserforce Auckland",

@@ -35,7 +35,7 @@ class SiteListView(View):
 
             elimination_rate = (
                 sm5_games.filter(last_team_standing__isnull=False).count() / sm5_game_count * 100
-                if game_count > 0 else 0
+                if sm5_game_count > 0 else 0
             )
 
             # calculate arena balance metric
@@ -60,6 +60,8 @@ class SiteListView(View):
                     "win_percentage": round(win_percentage, 2),
                     "css_color": css_color
                 })
+
+                
 
             site_data.append({
                 "name": site.name,
