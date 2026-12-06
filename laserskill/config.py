@@ -26,6 +26,8 @@ default_config = {
     "redis": "redis://localhost",
     "lfstats_session_token": "", # tokens for automatically uploading to lfstats.com, can be found in your browser cookies
     "lfstats_csrf_token": "",
+    "oauth_client_id": "", # Google OAuth client ID for login
+    "oauth_client_secret": "", # Google OAuth client secret for login
 }
 
 config_options = list(default_config.keys())

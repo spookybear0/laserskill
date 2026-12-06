@@ -9,3 +9,4 @@ from .upload_tdf import UploadTDFView
 from .game_embed import SM5GameEmbedImageView
 from .sites import SiteListView
 from .site import SiteView
+from .auth_receiver import auth_receiver

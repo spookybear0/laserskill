@@ -39,6 +39,7 @@ urlpatterns = [
     path("sites/", views.SiteListView.as_view(), name="sites"),
     path("sites/<str:site_id>", views.SiteView.as_view(), name="site_detail"),
     path("util/upload_tdf", views.UploadTDFView.as_view(), name="upload_tdf"),
+    path("auth-receiver", views.auth_receiver, name="auth_receiver"),
 ]
 
 # /api

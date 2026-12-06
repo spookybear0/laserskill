@@ -16,8 +16,6 @@ from django.utils import timezone
 import logging
 import asyncio
 from concurrent.futures import ProcessPoolExecutor
-from django.tasks import task
-from django_scheduled_tasks import periodic_task
 import requests
 
 logger = logging.getLogger(__name__)
@@ -194,34 +192,6 @@ async def mass_parse_tdfs(skip_rankings: bool = False, dont_skip: bool = False):
     else:
         for tdf_file in files:
             await sync_to_async(parse_tdf)(tdf_file, skip_rankings)
-
-@periodic_task(interval=timedelta(hours=2))
-@task
-def import_tdfs_task() -> None:
-    # download tdfs from lfstats and laserforce_ranking
-    # TODO: switch auto upload to laserskill.net
-
-    # get games a month old or newer than our most recent game in the database, whichever is newer
-
-    recent_game = Game.objects.order_by("-start_time").first()
-
-    if recent_game:
-        start_date = (recent_game.start_time - timedelta(days=30)).strftime("%Y-%m-%d")
-    else:
-        start_date = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
-
-    # download tdfs from lfstats.com
-
-    # TODO: laserball
-    download_tdfs(start_date, "sm5")
-
-    # download tdfs from laserforce_ranking
-
-    #async_to_sync(download_legacy_tdf)()
-
-    # parse tdfs / update ratings
-
-    async_to_sync(mass_parse_tdfs)()
 
 
 # tdf parsing

@@ -9,10 +9,7 @@ if TYPE_CHECKING:
 from openskill.models import PlackettLuce, PlackettLuceRating
 from openskill.models.weng_lin.common import phi_major
 import logging
-from django.core.cache import cache
-from django.tasks import task
-from django_scheduled_tasks import periodic_task
-from datetime import timedelta
+
 
 logger = logging.getLogger(__name__)
 
@@ -524,65 +521,3 @@ def recalculate_rankings(start_game_id: Optional[int] = None):
 
     #for game in LaserballGame.objects.filter(ranked=True).order_by("start_time").all():
     #    update_laserball_rankings(game)
-
-@periodic_task(interval=timedelta(hours=24))
-@task
-def calculate_predictive_accuracy() -> float:
-    """
-    Get the predictive accuracy of the current ratings
-    """
-
-    from .models import SM5Game, Game, Player
-
-    logger.info("Calculating predictive accuracy of current ratings")
-
-    total_games = 0
-    correct_predictions = 0
-
-    games = SM5Game.objects.filter(ranked=True).order_by("start_time").all()
-
-    for i, game in enumerate(games):
-        teams = game.get_teams()
-        
-        if len(teams) != 2:
-            continue
-
-        team1 = []
-        team2 = []
-
-        for entity_end in game.entity_ends.filter(entity__type=EntityType.PLAYER).select_related("entity").all():
-            team_color = entity_end.entity.team.color_name
-            rating = entity_end.get_rating("previous", False, False)
-
-            if team_color == (teams[0].color_name):
-                team1.append(rating)
-            else:
-                team2.append(rating)
-
-        prediction = model.predict_win([team1, team2])
-
-        game_winner = game.winner
-        winner_enum = game_winner.enum if game_winner else None
-        if winner_enum == teams[0].enum:
-            actual_result = [1, 0] # team 1 won, team 2 lost
-        elif winner_enum == teams[1].enum:
-            actual_result = [0, 1] # team 2 won, team 1 lost
-        else:
-            actual_result = [0.5, 0.5] # tie
-
-        total_games += 1
-        
-        if (prediction[0] > prediction[1] and actual_result[0] > actual_result[1]) or \
-           (prediction[0] < prediction[1] and actual_result[0] < actual_result[1]) or \
-           (prediction[0] == prediction[1] and actual_result[0] == actual_result[1]):
-            correct_predictions += 1
-
-        logger.debug(f"Game {i + 1}/{len(games)}: {game.tdf_name} (ID: {game.id}) {correct_predictions}/{total_games} ({correct_predictions/total_games:.2%})")
-
-    accuracy = correct_predictions / total_games if total_games > 0 else 0
-
-    logger.info(f"Predictive accuracy: {accuracy:.2%} ({correct_predictions}/{total_games})")
-
-    cache.set("predictive_accuracy", accuracy, timeout=60*60*25) # cache for 25 hours
-
-    return accuracy

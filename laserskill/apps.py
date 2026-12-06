@@ -30,7 +30,7 @@ async def startup_async():
     #await mass_parse_tdfs(dont_skip=True, ski
 
 def startup():
-    from laserskill.tdf import import_tdfs_task
+    from laserskill.tasks import import_tdfs_task
     #import_tdfs_task()
         
 

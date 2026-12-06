@@ -41,6 +41,7 @@
     <script type="module" src="https://unpkg.com/cally"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="{{ static('js/base.js') }}"></script>
+    <script src="https://accounts.google.com/gsi/client" async></script>
 
     {% block head %}{% endblock %}
 </head>
@@ -62,6 +63,23 @@
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-linejoin="round" stroke-linecap="round" stroke-width="2" fill="none" stroke="currentColor" class="my-1.5 inline-block size-4"><path d="M4 4m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z"></path><path d="M9 4v16"></path><path d="M14 10l2 2l-2 2"></path></svg>
                 </label>
                 <div class="px-4">LaserSkill</div>
+                <div class="inline-block bg-transparent ![color-scheme:light] ml-auto">
+                    <div id="g_id_onload"
+                        data-client_id="222391573602-ptcii67mhrt8eru11kh8ih8rdr0k1a30.apps.googleusercontent.com"
+                        data-context="signin"
+                        data-ux_mode="popup"
+                        data-login_uri="https://laserskill.net/auth-receiver"
+                        data-auto_prompt="false">
+                    </div>
+                    
+                    <div class="g_id_signin bg-transparent"
+                        data-type="icon"
+                        data-shape="circle"
+                        data-theme="outline_dark"
+                        data-text="signin_with"
+                        data-size="large">
+                    </div>
+                </div>
             </nav>
 
             <div class="container mx-auto p-8 flex-1 min-h-0 w-full flex flex-col sm:overflow-auto">
