@@ -30,8 +30,7 @@ async def startup_async():
     #await mass_parse_tdfs(dont_skip=True, ski
 
 def startup():
-    from laserskill.tasks import import_tdfs_task
-    #import_tdfs_task()
+    import laserskill.tasks # import tasks to register them with django-tasks-db
         
 
 
