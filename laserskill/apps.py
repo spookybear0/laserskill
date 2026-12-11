@@ -30,9 +30,7 @@ async def startup_async():
     #await mass_parse_tdfs(dont_skip=True, ski
 
 def startup():
-    import laserskill.tasks # import tasks to register them with django-tasks-db
-        
-
+    pass
 
 class LaserSkillConfig(AppConfig):
     name = "laserskill"
@@ -41,3 +39,4 @@ class LaserSkillConfig(AppConfig):
         if os.environ.get("RUN_MAIN") == "true" or not os.environ.get("RUN_MAIN") and "runserver" in sys.argv:
             startup()
             async_to_sync(startup_async)()
+        import laserskill.tasks # import tasks to register them with django-tasks-db
